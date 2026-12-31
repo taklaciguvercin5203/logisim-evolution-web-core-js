@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>logisim-web-core · test</title>
+<style>
+  :root { --ok:#0a7f3f; --err:#b3261e; --muted:#6b7280; --line:#d7dae0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ok:#5ae08a; --err:#ff8a80; --muted:#9aa3af; --line:#333a45; }
+    body { background:#14171c; color:#e6e8eb; }
+    .card { background:#1b1f26; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; padding:1rem;
+    font:15px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    -webkit-text-size-adjust:100%;
+  }
+  h1 { font-size:1.05rem; margin:0 0 .15rem; }
+  .sub { color:var(--muted); font-size:.8rem; margin-bottom:1rem; }
+  .card {
+    border:1px solid var(--line); border-radius:10px;
+    padding:.85rem .9rem; margin-bottom:.7rem; background:#fff;
+  }
+  .card h2 {
+    font-size:.72rem; text-transform:uppercase; letter-spacing:.08em;
+    color:var(--muted); margin:0 0 .5rem; font-weight:600;
+  }
+  pre { margin:0; white-space:pre-wrap; word-break:break-word; font-size:.86rem; }
+  .row { display:flex; justify-content:space-between; gap:.75rem; padding:.18rem 0; }
+  .row span:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  .badge {
+    display:inline-block; padding:.15rem .5rem; border-radius:999px;
+    font-size:.72rem; font-weight:700; letter-spacing:.04em;
+  }
+  .pass { color:#fff; background:var(--ok); }
+  .fail { color:#fff; background:var(--err); }
+  .wait { color:#fff; background:#8a8f98; }
+  button {
+    font:inherit; padding:.6rem 1rem; border-radius:8px;
+    border:1px solid var(--line); background:transparent; color:inherit;
+    min-height:44px; /* dokunma hedefi */
+  }
+  button:active { transform:scale(.98); }
+  .err { color:var(--err); }
+</style>
+</head>
+<body>
+
+<h1>logisim-web-core</h1>
+<div class="sub">Logisim-evolution 5.1.0 çekirdeği · TeaVM ile derlenmiş headless simülatör</div>
+
+<div class="card">
+  <h2>Devre tasarım arayüzü</h2>
+  <pre>Tam arayüz (palet, tuval, kablo, simülasyon):
+  <b><a href="app.html">→ app.html</a></b></pre>
+</div>
+
+<div class="card">
+  <h2>Test sonucu <span id="badge" class="badge wait">BEKLİYOR</span></h2>
+  <pre id="result">çalışıyor…</pre>
+</div>
+
+<div class="card">
+  <h2>Ölçümler</h2>
+  <div class="row"><span>sürüm</span><span id="version">—</span></div>
+  <div class="row"><span>yüklenen dosya</span><span id="size">—</span></div>
+  <div class="row"><span>selfTest süresi</span><span id="timing">—</span></div>
+  <div class="row"><span>sonuç doğrulaması</span><span id="verdict">—</span></div>
+</div>
+
+<div class="card">
+  <h2>Tekrar çalıştır</h2>
+  <button id="run">selfTest() yeniden çalıştır</button>
+</div>
+
+<div class="card">
+  <h2>Bilinen gürültü</h2>
+  <pre>Konsolda görünen şu satırlar <b>normaldir</b> (zararsız):
+  [ERRO] … PinLogger is missing a no-arguments constructor
+  [ERRO] … ClockPoker is missing a no-arguments constructor
+
+Nedeni: TeaVM erişilemeyen sınıfları atıyor; Logisim'in GUI
+logger/poker sınıfları simülasyonda kullanılmadığı için atılıyor
+ve InstanceFactory bunu raporluyor. Simülasyonu etkilemez.</pre>
+</div>
+
+<!-- Tek dosya, kendi kendine yeten UMD çıktısı: export'lar window'a düşer -->
+<script src="../build/generated/teavm/js/logisim-web-core.js?v=0.3.0"></script>
+<script>
+(function () {
+  "use strict";
+
+  var EXPECTED = "NOT truth table: 0\u21921, 1\u21920";
+  var el = {
+    result: document.getElementById("result"),
+    badge: document.getElementById("badge"),
+    version: document.getElementById("version"),
+    size: document.getElementById("size"),
+    timing: document.getElementById("timing"),
+    verdict: document.getElementById("verdict"),
+    run: document.getElementById("run")
+  };
+
+  function setBadge(kind, text) {
+    el.badge.className = "badge " + kind;
+    el.badge.textContent = text;
+  }
+
+  if (typeof selfTest !== "function") {
+    setBadge("fail", "YÜKLENEMEDİ");
+    el.result.innerHTML =
+      '<span class="err">logisim-web-core.js yüklenemedi veya export bulunamadı.\n\n' +
+      'Önce derle:\n  ./gradlew generateJavaScript\n\n' +
+      'Sonra bu sayfayı proje kökünden sun (file:// yerine http://):\n  ./serve.sh</span>';
+    el.run.disabled = true;
+    return;
+  }
+
+  // Ağ üzerinden inen gerçek boyut (gzip'li Content-Length varsa onu gösterir)
+  fetch("../build/generated/teavm/js/logisim-web-core.js", { method: "HEAD" })
+    .then(function (r) {
+      var len = r.headers.get("content-length");
+      var enc = r.headers.get("content-encoding");
+      el.size.textContent = len
+        ? (Number(len) / 1024).toFixed(1) + " KB" + (enc ? " (" + enc + ")" : " (sıkıştırılmamış)")
+        : "bilinmiyor";
+    })
+    .catch(function () {
+      el.size.textContent = "bilinmiyor (file:// olabilir)";
+    });
+
+  function run() {
+    setBadge("wait", "ÇALIŞIYOR");
+    el.result.textContent = "…";
+    // Arayüzün boyanmasına izin ver
+    setTimeout(function () {
+      var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+      var out;
+      try {
+        out = selfTest();
+      } catch (e) {
+        out = "JS istisnası: " + (e && e.message ? e.message : e);
+      }
+      var t1 = (window.performance && performance.now) ? performance.now() : Date.now();
+
+      el.result.textContent = out;
+      el.timing.textContent = (t1 - t0).toFixed(1) + " ms";
+
+      var pass = out === EXPECTED;
+      setBadge(pass ? "pass" : "fail", pass ? "GEÇTİ" : "KALDI");
+      el.verdict.textContent = pass ? "beklenen çıktı ile birebir aynı" : "beklenenden farklı";
+      if (!pass) {
+        el.verdict.innerHTML +=
+          '\n<span class="err">beklenen: ' + EXPECTED + "</span>";
+      }
+    }, 30);
+  }
+
+  try {
+    el.version.textContent = version();
+  } catch (e) {
+    el.version.textContent = "—";
+  }
+
+  el.run.addEventListener("click", run);
+  run();
+})();
+</script>
+</body>
+</html>

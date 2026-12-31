@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Logisim Web · devre tasarımı</title>
+<style>
+  :root {
+    --bg:#f4f6f9; --panel:#ffffff; --ink:#151a21; --muted:#66707d; --line:#d3d9e0;
+    --accent:#1a6fd4; --accent-ink:#fff; --on:#17a34a; --wire:#3b4554; --grid:#e3e8ee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#11151a; --panel:#181d24; --ink:#e7ebf0; --muted:#94a0ad; --line:#2b333d;
+      --accent:#4c9bf5; --accent-ink:#08121d; --on:#3ecf72; --wire:#9aa7b6; --grid:#1d232b;
+    }
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body {
+    margin:0; background:var(--bg); color:var(--ink);
+    font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display:flex; flex-direction:column;
+  }
+
+  header {
+    display:flex; align-items:center; gap:.6rem; flex-wrap:wrap;
+    padding:.55rem .75rem; background:var(--panel); border-bottom:1px solid var(--line);
+  }
+  header h1 { font-size:.95rem; margin:0; font-weight:650; letter-spacing:.01em; }
+  header .tag { font-size:.7rem; color:var(--muted); border:1px solid var(--line); padding:.1rem .4rem; border-radius:999px; }
+  header .spacer { flex:1; }
+
+  .toolbar { display:flex; gap:.4rem; flex-wrap:wrap; padding:.55rem .75rem; background:var(--panel); border-bottom:1px solid var(--line); }
+  .group { display:flex; gap:.3rem; padding:.15rem; border:1px solid var(--line); border-radius:10px; }
+  button {
+    font:inherit; color:inherit; background:transparent;
+    border:1px solid transparent; border-radius:7px;
+    padding:.42rem .62rem; min-height:38px; cursor:pointer;
+  }
+  button:hover { border-color:var(--line); }
+  button[aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  button.danger:hover { border-color:#d14343; color:#d14343; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+
+  main { flex:1; display:flex; min-height:0; }
+  #stage { flex:1; overflow:auto; position:relative; padding:.75rem; }
+  canvas { background:var(--panel); border:1px solid var(--line); border-radius:12px; touch-action:none; display:block; }
+
+  aside {
+    width:270px; flex:0 0 270px; background:var(--panel); border-left:1px solid var(--line);
+    display:flex; flex-direction:column; min-height:0;
+  }
+  aside section { padding:.7rem .8rem; border-bottom:1px solid var(--line); }
+  aside h2 { font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 .45rem; font-weight:650; }
+  .kv { display:flex; justify-content:space-between; gap:.6rem; padding:.14rem 0; font-size:.8rem; }
+  .kv span:last-child { font-variant-numeric:tabular-nums; color:var(--ink); }
+  #log { flex:1; overflow:auto; padding:.6rem .8rem; font:12px/1.5 ui-monospace, Menlo, Consolas, monospace; color:var(--muted); }
+  #log div.hi { color:var(--ink); }
+  #log div.bad { color:#d14343; }
+  .hint { font-size:.78rem; color:var(--muted); margin:.2rem 0 0; }
+
+  /* Özellikler paneli */
+  #propPanel {
+    position:fixed; z-index:50; background:var(--panel); border:1px solid var(--line);
+    border-radius:8px; padding:.6rem; min-width:220px; box-shadow:0 4px 12px rgba(0,0,0,.15);
+    pointer-events:auto;
+  }
+  #propPanel.hidden { display:none; }
+  .prop-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:.5rem; border-bottom:1px solid var(--line); padding-bottom:.4rem; }
+  .prop-bar span { font-weight:600; font-size:.85rem; }
+  #propClose { background:none; border:none; font-size:1.2rem; cursor:pointer; padding:0 .2rem; line-height:1; }
+  #propClose:hover { color:var(--accent); }
+  #propFields { display:flex; flex-direction:column; gap:.4rem; }
+  .prop-row { display:flex; flex-direction:column; gap:.25rem; }
+  .prop-row label { font-size:.75rem; color:var(--muted); }
+  .prop-row select, .prop-row input[type="text"] {
+    font:inherit; padding:.25rem .4rem; border:1px solid var(--line); border-radius:6px;
+    background:var(--bg); color:var(--ink);
+  }
+  .prop-row select:focus, .prop-row input[type="text"]:focus { outline:none; border-color:var(--accent); }
+
+  @media (max-width:820px) {
+    main { flex-direction:column; }
+    aside { width:auto; flex:0 0 auto; border-left:0; border-top:1px solid var(--line); max-height:38vh; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Logisim Web</h1>
+  <span class="tag">logisim-evolution 5.1.0 çekirdeği</span>
+  <span class="spacer"></span>
+  <span class="tag" id="status">yükleniyor…</span>
+</header>
+
+<div class="toolbar">
+  <div class="group">
+    <button data-pin="in"  title="Giriş pini ekle">Giriş</button>
+    <button data-pin="out" title="Çıkış pini ekle">Çıkış</button>
+  </div>
+  <div class="group" id="gates"></div>
+  <div class="group">
+    <button id="btnWire" title="İki porta tıklayarak kablo çek">Kablo</button>
+    <button id="btnSelect" aria-pressed="true" title="Seç / giriş değiştir">Seç</button>
+    <button id="btnDelete" class="danger" title="Seçili bileşeni sil">Sil</button>
+  </div>
+  <div class="group">
+    <button id="btnClear" class="danger">Temizle</button>
+    <button id="btnDemo">Örnek: yarım toplayıcı</button>
+  </div>
+  <div class="group">
+    <button id="btnZoomOut" title="Uzaklaştır (Ctrl + tekerleyici aşağı)">−</button>
+    <span id="zoomLevel" style="font-size:.8rem; color:var(--muted); min-width:32px; text-align:center; display:inline-block;">100%</span>
+    <button id="btnZoomIn" title="Yakınlaştır (Ctrl + tekerleyici yukarı)">+</button>
+  </div>
+</div>
+
+<main>
+  <div id="stage"><canvas id="cv" width="1180" height="760"></canvas></div>
+  <aside>
+    <section>
+      <h2>Durum</h2>
+      <div class="kv"><span>Bileşen</span><span id="kComps">0</span></div>
+      <div class="kv"><span>Kablo</span><span id="kWires">0</span></div>
+      <div class="kv"><span>Simülasyon</span><span id="kSim">—</span></div>
+      <div class="kv"><span>Çekirdek</span><span id="kSize">—</span></div>
+    </section>
+    <section>
+      <h2>Kullanım</h2>
+      <p class="hint" id="hint">Paletten bileşen seç, tuvale tıkla. Giriş pinlerine tıklayarak 0/1 değiştir.</p>
+    </section>
+    <div id="log"></div>
+  </aside>
+
+  <!-- Özellikler paneli: sağ tık → seçili bileşenin Logisim nitelikleri -->
+  <div id="propPanel" class="hidden">
+    <div class="prop-bar">
+      <span id="propTitle">Özellikler</span>
+      <button id="propClose" title="Kapat">✕</button>
+    </div>
+    <div id="propFields"></div>
+  </div>
+</main>
+
+<!-- Açılış perdesi: arayüz hazır görünüp tıklanamazsa kullanıcı yanılmasın.
+     app.js yüklenince kaldırır; takılırsa 6 sn sonra uyarı gösterir. -->
+<div id="boot">
+  <div class="box">
+    <div class="spin"></div>
+    <p id="bootMsg">Simülasyon çekirdeği yükleniyor…</p>
+    <p class="tiny">Logisim-evolution 5.1.0 · TeaVM</p>
+  </div>
+</div>
+<style>
+  #boot {
+    position:fixed; inset:0; z-index:99; display:flex; align-items:center; justify-content:center;
+    background:var(--bg); text-align:center; padding:1.5rem;
+    /* SON ÇARE: JS hiç çalışmasa bile perde 12 sn sonra görünmez ve tıklamayı engellemez */
+    animation:bootFailsafe 0.3s linear 12s forwards;
+  }
+  @keyframes bootFailsafe {
+    to { opacity:0; visibility:hidden; pointer-events:none; }
+  }
+  #boot.hidden { display:none; }
+  #boot .box { max-width:26rem; }
+  #boot .spin {
+    width:34px; height:34px; margin:0 auto 1rem;
+    border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;
+    animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #boot .tiny { color:var(--muted); font-size:.72rem; margin-top:.5rem; }
+  #boot pre { text-align:left; white-space:pre-wrap; margin-top:.8rem; font-size:.78rem; }
+</style>
+<script>
+  // Çekirdek hiç yüklenmezse veya ana iş parçacığı kilitlenirse bilgilendir.
+  setTimeout(function () {
+    if (!window.__lsReady) {
+      var m = document.getElementById("bootMsg");
+      if (m) {
+        m.innerHTML = "Çekirdek yüklenemedi ya da takıldı.";
+        m.parentNode.insertAdjacentHTML("beforeend",
+          "<pre>Sırayla dene:\n" +
+          "1) Sayfayı sert yenile:  Ctrl+Shift+R  (Mac: ⌘+Shift+R)\n" +
+          "2) Çekirdeği derle:      ./gradlew generateJavaScript\n" +
+          "3) Doğrula:              ./verify.sh\n" +
+          "4) Sunucuyu yeniden başlat: ./serve.sh</pre>");
+      }
+    }
+  }, 6000);
+</script>
+
+<script src="../build/generated/teavm/js/logisim-web-core.js?v=0.3.0"></script>
+<script src="app.js?v=0.3.0"></script>
+
+</body>
+</html>
