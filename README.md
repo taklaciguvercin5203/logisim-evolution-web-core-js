@@ -24,6 +24,7 @@
 
 ## Gereksinimler
 
+- [Logisim-evolution](https://github.com/logisim-evolution/logisim-evolution) 5.1.0 sürümü
 - **Java 21** (Gradle toolchain `JavaLanguageVersion.of(21)`)
 - **Gradle Wrapper** (`./gradlew`, proje Gradle `9.7.1` ile yapılandırılmıştır)
 - **TeaVM `0.16.0-SNAPSHOT`** artefaktları (`settings.gradle.kts` ve `build.gradle.kts`, `mavenLocal()` deposunu kullanır; snapshot bağımlılıklarının yerel Maven deposunda kurulu olması gerekir)
